@@ -1,6 +1,6 @@
 [project]
 name = "led-control"
-version = "0.1.0"
+version = "0.1.1"
 description = "GTK 4 GUI to control the LEDs exposed in /sys/class/leds (changes are temporary)"
 requires-python = ">=3.12"
 license = "MIT"
