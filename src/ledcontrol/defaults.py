@@ -43,7 +43,10 @@ def boot_id(path: Path = BOOT_ID_PATH) -> str:
 
 def slept_seconds() -> float:
     """Total time the machine has been suspended or hibernated since boot."""
-    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(time.CLOCK_MONOTONIC)
+    # Monotonic first: the time between the two reads then adds to the result
+    # instead of making it slightly negative on a machine that never slept.
+    monotonic = time.clock_gettime(time.CLOCK_MONOTONIC)
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - monotonic
 
 
 def cache_dir() -> Path:
