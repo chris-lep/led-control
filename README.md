@@ -95,6 +95,9 @@ similar are driven by the embedded controller, and `thinkpad_acpi` can't read th
 After boot the kernel reports brightness 0, even though the power LED and the lid dot are
 on. The app therefore assumes those two are **on** at boot, and only trusts the reported
 value once it has written to the LED itself (recorded in the snapshot as `touched`).
+The firmware also switches these two back on when the computer wakes from suspend or
+hibernation, while the kernel keeps reporting the last value written. So after every
+wake-up the app again assumes they are on, until you change them in the app.
 If you change one of these LEDs from a shell, the app can show it wrong.
 
 These LEDs only know on and off (and blink, via the `timer` trigger), although they report

@@ -3,7 +3,9 @@
 ThinkPad firmware LEDs (``tpacpi::power``, ``tpacpi::lid_logo_dot``, …) are
 driven by the embedded controller. On current models thinkpad_acpi cannot read
 them back: ``brightness`` shows the kernel's cached value, which is 0 after boot
-even though the firmware has the power LED and the lid dot switched on. They
+even though the firmware has the power LED and the lid dot switched on. The
+firmware switches them on again when the machine wakes from sleep, while the
+kernel keeps reporting the last value written. They
 also only know on and off (and blink), although they report
 ``max_brightness=255``.
 

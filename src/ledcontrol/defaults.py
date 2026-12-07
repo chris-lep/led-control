@@ -8,14 +8,17 @@ that is wiped on logout while LED changes survive until reboot).
 
 The snapshot also records which firmware LEDs (see quirks.py) the app has
 written to, because only after a write does their reported brightness mean
-anything.
+anything. The firmware resets those LEDs when the machine wakes from sleep, so
+each mark stores how long the machine had slept so far (CLOCK_BOOTTIME minus
+CLOCK_MONOTONIC) and stops counting once it has slept again.
 """
 
 from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -23,6 +26,9 @@ from .sysfs import Led
 
 BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
 FORMAT = "v2"
+# Reading two clocks one after the other adds microseconds of jitter; no real
+# sleep is this short.
+SLEEP_TOLERANCE = 1.0
 
 
 @dataclass(frozen=True)
@@ -35,6 +41,11 @@ def boot_id(path: Path = BOOT_ID_PATH) -> str:
     return path.read_text().strip()
 
 
+def slept_seconds() -> float:
+    """Total time the machine has been suspended or hibernated since boot."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(time.CLOCK_MONOTONIC)
+
+
 def cache_dir() -> Path:
     base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
     return Path(base) / "led-control"
@@ -45,10 +56,14 @@ def of(led: Led) -> LedDefault:
 
 
 class DefaultsStore:
-    def __init__(self, directory: Path, boot: str) -> None:
+    def __init__(
+        self, directory: Path, boot: str, slept: Callable[[], float] = slept_seconds
+    ) -> None:
         self.path = directory / f"defaults-{FORMAT}-{boot}.json"
+        self._slept = slept
         self._defaults: dict[str, LedDefault] = {}
-        self.touched: set[str] = set()
+        # Firmware LED name -> slept_seconds() at the app's last write to it.
+        self._touched: dict[str, float] = {}
 
     def get(self, name: str) -> LedDefault | None:
         return self._defaults.get(name)
@@ -65,9 +80,19 @@ class DefaultsStore:
         try:
             raw = json.loads(self.path.read_text())
             self._defaults = {n: LedDefault(**d) for n, d in raw["defaults"].items()}
-            self.touched = set(raw.get("touched", []))
-        except (FileNotFoundError, json.JSONDecodeError, TypeError, KeyError, AttributeError):
-            self._defaults, self.touched = {}, set()
+            touched = raw.get("touched", {})
+            if isinstance(touched, list):  # before marks expired on sleep
+                touched = dict.fromkeys(touched, 0.0)
+            self._touched = {n: float(t) for n, t in touched.items()}
+        except (
+            FileNotFoundError,
+            json.JSONDecodeError,
+            TypeError,
+            ValueError,
+            KeyError,
+            AttributeError,
+        ):
+            self._defaults, self._touched = {}, {}
         new = {led.name: of(led) for led in leds if led.name not in self._defaults}
         if new or not self.path.exists():
             self._defaults.update(new)
@@ -79,14 +104,19 @@ class DefaultsStore:
         self._save()
 
     def mark_touched(self, name: str) -> None:
-        if name not in self.touched:
-            self.touched.add(name)
+        if not self.is_touched(name):
+            self._touched[name] = self._slept()
             self._save()
+
+    def is_touched(self, name: str) -> bool:
+        """True if the app wrote to ``name`` and the machine hasn't slept since."""
+        mark = self._touched.get(name)
+        return mark is not None and self._slept() - mark <= SLEEP_TOLERANCE
 
     def _save(self) -> None:
         data = {
             "defaults": {name: asdict(d) for name, d in sorted(self._defaults.items())},
-            "touched": sorted(self.touched),
+            "touched": dict(sorted(self._touched.items())),
         }
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2) + "\n")

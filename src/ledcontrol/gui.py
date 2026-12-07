@@ -112,7 +112,8 @@ class LedCard(Gtk.Frame):
         if quirks.is_firmware_led(led.name):
             note = Gtk.Label(
                 label="Firmware LED: the driver can't read its state, so the shown value is "
-                "a guess until you change it here.",
+                "a guess until you change it here, and again after the computer wakes from "
+                "sleep.",
                 xalign=0,
                 wrap=True,
             )

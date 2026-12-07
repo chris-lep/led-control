@@ -26,10 +26,11 @@ class LedService:
         return self._effective(sysfs.read_led(self.root / name))
 
     def _effective(self, led: Led) -> Led:
-        """Replace the meaningless 0 of never-written firmware LEDs by a guess."""
+        """Replace the meaningless 0 of firmware LEDs by a guess, unless the app
+        wrote to them since boot or the last sleep."""
         if (
             quirks.is_firmware_led(led.name)
-            and led.name not in self.defaults.touched
+            and not self.defaults.is_touched(led.name)
             and led.active_trigger == "none"
         ):
             guess = quirks.boot_brightness(led.name, led.brightness, led.max_brightness)

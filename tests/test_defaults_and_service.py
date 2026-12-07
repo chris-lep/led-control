@@ -5,7 +5,13 @@ import pytest
 from conftest import make_led
 
 from ledcontrol import sysfs
-from ledcontrol.defaults import DefaultsStore, LedDefault, boot_id, restore_ops
+from ledcontrol.defaults import (
+    DefaultsStore,
+    LedDefault,
+    boot_id,
+    restore_ops,
+    slept_seconds,
+)
 from ledcontrol.privileged import WriteError
 from ledcontrol.service import LedService
 
@@ -133,13 +139,32 @@ def test_capture_defaults(service: LedService):
     assert service.is_default(service.led("platform::mute"))
 
 
+class FakeSleep:
+    """Stands in for slept_seconds(); ``sleep()`` simulates a suspend and resume."""
+
+    def __init__(self) -> None:
+        self.total = 0.0
+
+    def __call__(self) -> float:
+        return self.total
+
+    def sleep(self, seconds: float = 3600) -> None:
+        self.total += seconds
+
+
 @pytest.fixture
-def thinkpad(tmp_path: Path):
+def clock() -> FakeSleep:
+    return FakeSleep()
+
+
+@pytest.fixture
+def thinkpad(tmp_path: Path, clock: FakeSleep):
     """Firmware LEDs as reported right after boot: brightness 0, max 255."""
     make_led(tmp_path, "tpacpi::power", max_brightness=255)
     make_led(tmp_path, "tpacpi::standby", max_brightness=255)
     root = make_led(tmp_path, "tpacpi::lid_logo_dot", max_brightness=255)
-    svc = LedService(FileWriter(root), DefaultsStore(tmp_path / "cache", "boot1"), root)
+    store = DefaultsStore(tmp_path / "cache", "boot1", slept=clock)
+    svc = LedService(FileWriter(root), store, root)
     svc.load_defaults()
     return svc
 
@@ -152,19 +177,75 @@ def test_firmware_leds_on_at_boot_default_to_on(thinkpad: LedService):
     assert all(thinkpad.is_default(led) for led in thinkpad.leds())
 
 
-def test_firmware_led_reads_are_trusted_after_a_write(thinkpad: LedService, tmp_path: Path):
+def test_firmware_led_reads_are_trusted_after_a_write(
+    thinkpad: LedService, tmp_path: Path, clock: FakeSleep
+):
     thinkpad.set("tpacpi::power", "brightness", "0")
     assert thinkpad.led("tpacpi::power").brightness == 0
     assert not thinkpad.is_default(thinkpad.led("tpacpi::power"))
 
     # Survives an app restart within the same boot.
-    again = LedService(thinkpad.writer, DefaultsStore(tmp_path / "cache", "boot1"), thinkpad.root)
+    store = DefaultsStore(tmp_path / "cache", "boot1", slept=clock)
+    again = LedService(thinkpad.writer, store, thinkpad.root)
     again.load_defaults()
     assert again.led("tpacpi::power").brightness == 0
     assert again.defaults.get("tpacpi::power") == LedDefault("none", 255)
 
     again.reset("tpacpi::power")
     assert again.led("tpacpi::power").brightness == 255
+
+
+def test_firmware_led_is_guessed_again_after_sleep(thinkpad: LedService, clock: FakeSleep):
+    thinkpad.set("tpacpi::power", "brightness", "0")
+    thinkpad.set("tpacpi::standby", "brightness", "0")
+    clock.sleep()
+    # The firmware switched the power LED back on; the kernel still says 0.
+    assert thinkpad.led("tpacpi::power").brightness == 255
+    assert thinkpad.is_default(thinkpad.led("tpacpi::power"))
+    # LEDs that aren't on at boot keep showing what the kernel reports.
+    assert thinkpad.led("tpacpi::standby").brightness == 0
+
+    # Writing again makes the reported value trustworthy until the next sleep.
+    thinkpad.set("tpacpi::power", "brightness", "0")
+    assert thinkpad.led("tpacpi::power").brightness == 0
+    clock.sleep()
+    assert thinkpad.led("tpacpi::power").brightness == 255
+
+
+def test_touched_mark_survives_restart_after_sleep_only_if_written_since(
+    thinkpad: LedService, tmp_path: Path, clock: FakeSleep
+):
+    clock.sleep()
+    thinkpad.set("tpacpi::power", "brightness", "0")
+    store = DefaultsStore(tmp_path / "cache", "boot1", slept=clock)
+    store.load([])
+    assert store.is_touched("tpacpi::power")
+    assert not store.is_touched("tpacpi::lid_logo_dot")
+    clock.sleep()
+    assert not store.is_touched("tpacpi::power")
+
+
+def test_legacy_touched_list_expires_after_sleep(tmp_path: Path, clock: FakeSleep):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "defaults-v2-boot1.json").write_text(
+        json.dumps(
+            {
+                "defaults": {"tpacpi::power": {"trigger": "none", "brightness": 255}},
+                "touched": ["tpacpi::power"],
+            }
+        )
+    )
+    store = DefaultsStore(cache, "boot1", slept=clock)
+    store.load([])
+    assert store.get("tpacpi::power") == LedDefault("none", 255)
+    assert store.is_touched("tpacpi::power")  # no sleep yet
+    clock.sleep()
+    assert not store.is_touched("tpacpi::power")
+
+
+def test_slept_seconds_is_non_negative():
+    assert slept_seconds() >= 0
 
 
 def test_identify_plan_for_triggered_led(service: LedService):
