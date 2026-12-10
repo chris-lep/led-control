@@ -4,6 +4,8 @@ A small GTK 4 app for the LEDs the Linux kernel exposes in `/sys/class/leds`: fo
 the mute and mic-mute key LEDs, keyboard backlight and lock keys, and on ThinkPads also
 the power button LED and the lid logo dot.
 
+![LED Control: Caps Lock, mic mute, speaker mute and keyboard backlight LEDs with their triggers](docs/screenshot.png)
+
 For every LED you can set:
 
 - the **trigger** (what drives the LED: `none`, `audio-mute`, `disk-activity`, `timer`, …)
@@ -170,8 +172,24 @@ All tests use a fake LED tree in a temp directory. None of them touch the real
 
 CI runs lint and all tests, including the GUI tests on a virtual display, on every push
 ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Changes per version are listed in
-[CHANGELOG.md](CHANGELOG.md); releases are git tags `vX.Y.Z`, and the version lives in
-`pyproject.toml`.
+[CHANGELOG.md](CHANGELOG.md), and the version lives in `pyproject.toml`.
+
+To release: set the version in `pyproject.toml`, move the changelog entries from
+*Unreleased* into a new version section with the date, update the links at the bottom of
+the changelog, commit, then tag and push:
+
+```sh
+git tag -a v0.2.0 -m "LED Control 0.2.0"
+git push origin main v0.2.0
+```
+
+The release workflow ([.github/workflows/release.yml](.github/workflows/release.yml)) checks
+that the tag matches `pyproject.toml` and runs lint and all tests. Then it creates the GitHub
+release, with that version's changelog section as the release notes.
+
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## License
 
