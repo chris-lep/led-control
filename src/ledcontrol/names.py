@@ -50,6 +50,12 @@ def title(name: str) -> str:
     return f"{label} ({color})" if color else label
 
 
+def matches(name: str, query: str) -> bool:
+    """Whether every word of ``query`` occurs in the LED's title or raw name."""
+    text = f"{title(name)}\n{name}".casefold()
+    return all(word in text for word in query.casefold().split())
+
+
 # --- triggers -----------------------------------------------------------------
 
 _TRIGGERS = {

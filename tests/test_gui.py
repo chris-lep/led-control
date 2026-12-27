@@ -153,3 +153,47 @@ def test_trigger_dropdown_entries(window):
         "Speaker muted\naudio-mute",
         "Blink\ntimer",
     ]
+
+
+def shown(window) -> list[str]:
+    return [name for name, card in window.cards.items() if card.get_visible()]
+
+
+def test_search_filters_cards(window, tmp_path: Path):
+    everything = list(window.cards)
+    assert shown(window) == everything
+
+    window.search.set_text("speaker")  # only in the title
+    spin(lambda: shown(window) == ["platform::mute"])
+    window.search.set_text("TPACPI")  # only in the kernel name
+    spin(lambda: shown(window) == ["tpacpi::kbd_backlight", "tpacpi::lid_logo_dot"])
+
+    # A hot-plugged LED rebuilds the cards; the search still applies.
+    make_led(tmp_path, "input3::capslock")
+    window.refresh()
+    assert "input3::capslock" in window.cards
+    assert shown(window) == ["tpacpi::kbd_backlight", "tpacpi::lid_logo_dot"]
+
+    window.search.set_text("nothing like this")
+    spin(lambda: shown(window) == [])
+    assert window.empty.get_visible()
+    assert "nothing like this" in window.empty.get_text()
+
+    window.search.emit("stop-search")  # Esc
+    spin(lambda: shown(window) == list(window.cards))
+    assert not window.empty.get_visible()
+
+
+def test_message_without_leds(app, tmp_path: Path):
+    root = tmp_path / "leds"
+    root.mkdir()
+    client = HelperClient([sys.executable, "-I", str(HELPER_PATH), "--root", str(root)])
+    service = LedService(client, DefaultsStore(tmp_path / "cache", "boot"), root)
+    win = gui.MainWindow(app, service, client)
+    spin(lambda: client.running and win.list.get_sensitive())
+    try:
+        assert win.empty.get_visible()
+        assert "No LEDs found" in win.empty.get_text()
+    finally:
+        client.close()
+        win.destroy()

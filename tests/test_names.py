@@ -1,6 +1,6 @@
 import pytest
 
-from ledcontrol.names import title, trigger_info
+from ledcontrol.names import matches, title, trigger_info
 
 
 @pytest.mark.parametrize(
@@ -21,6 +21,21 @@ from ledcontrol.names import title, trigger_info
 )
 def test_title(name, expected):
     assert title(name) == expected
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("", True),
+        ("  ", True),
+        ("SPEAKER", True),  # title, any case
+        ("platform::mu", True),  # raw name
+        ("key platform", True),  # words in any order, across both
+        ("speaker backlight", False),  # every word must match
+    ],
+)
+def test_matches(query, expected):
+    assert matches("platform::mute", query) is expected
 
 
 RADIOS = {"rfkill0": ("bluetooth", "tpacpi_bluetooth_sw"), "rfkill2": ("wlan", "phy0")}

@@ -318,6 +318,20 @@ class MainWindow(Gtk.ApplicationWindow):
         header.pack_end(self.reset_all)
         self.set_titlebar(header)
 
+        self.search = Gtk.SearchEntry(
+            placeholder_text="Search LEDs",
+            tooltip_text="Search by title or kernel name (Ctrl+F)",
+            margin_top=10,
+            margin_start=12,
+            margin_end=12,
+        )
+        self.search.connect("search-changed", lambda _e: self._apply_search())
+        self.search.connect("stop-search", lambda entry: entry.set_text(""))  # Esc
+        find = Gio.SimpleAction.new("search", None)
+        find.connect("activate", lambda *_: self.search.grab_focus())
+        self.add_action(find)
+        app.set_accels_for_action("win.search", ["<Control>f"])
+
         self.banner = Gtk.Box(
             spacing=8, margin_top=6, margin_bottom=6, margin_start=12, margin_end=12
         )
@@ -341,10 +355,13 @@ class MainWindow(Gtk.ApplicationWindow):
             margin_start=12,
             margin_end=12,
         )
+        self.empty = Gtk.Label(wrap=True, visible=False)
+        self.list.append(self.empty)
         scroller = Gtk.ScrolledWindow(vexpand=True, child=self.list)
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         root.append(self.banner)
+        root.append(self.search)
         root.append(scroller)
         root.append(self.status)
         self.set_child(root)
@@ -429,18 +446,30 @@ class MainWindow(Gtk.ApplicationWindow):
         leds = self.service.leds()
         if [led.name for led in leds] != list(self.cards):
             self.service.load_defaults()  # picks up hot-plugged LEDs
-            while child := self.list.get_first_child():
-                self.list.remove(child)
+            for card in self.cards.values():
+                self.list.remove(card)
             self.cards = {}
             for led in leds:
                 card = LedCard(self, led)
                 self.cards[led.name] = card
                 self.list.append(card)
-            if not leds:
-                self.list.append(Gtk.Label(label="No LEDs found in /sys/class/leds"))
         else:
             for led in leds:
                 self.cards[led.name].update(led)
+        self._apply_search()
+
+    def _apply_search(self) -> None:
+        """Show only the cards that match the search field."""
+        query = self.search.get_text().strip()
+        found = False
+        for name, card in self.cards.items():
+            visible = names.matches(name, query)
+            card.set_visible(visible)
+            found = found or visible
+        self.empty.set_text(
+            f"No LEDs match “{query}”" if self.cards else "No LEDs found in /sys/class/leds"
+        )
+        self.empty.set_visible(not found)
 
 
 class LedControlApp(Gtk.Application):

@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Search field above the list that filters the LEDs by title or kernel name. Ctrl+F jumps to
+  it, Esc clears it.
+
+### Fixed
+
+- The message "No LEDs found in /sys/class/leds" is shown when there are none. Before, the
+  window stayed empty.
+
 ## [0.1.1] - 2026-12-07
 
 ### Fixed

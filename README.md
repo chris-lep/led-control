@@ -15,6 +15,10 @@ For every LED you can set:
 
 and **reset** one LED or all of them to their defaults.
 
+The **search field** filters the list by title or kernel name, e.g. `mute` or `tpacpi`
+(Ctrl+F jumps to it, Esc clears it). **Reset all** still resets every LED, including the
+ones the search hides.
+
 **Identify** blinks an LED a few times and then restores its previous state. Drivers
 often list LEDs the hardware doesn't have (e.g. Num Lock or ThinkLight on laptops without those lamps), and
 software can't tell which ones exist, so this lets you check by looking.
