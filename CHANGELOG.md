@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### Added
 
 - Search field above the list that filters the LEDs by title or kernel name. Ctrl+F jumps to
@@ -42,6 +44,7 @@ All notable changes to this project are documented here. The format follows
 - `make install` / `make uninstall`: per-user launcher, menu entry and icon.
 - All changes are temporary: they are written to sysfs only and are gone after a reboot.
 
-[Unreleased]: https://github.com/chris-lep/led-control/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/chris-lep/led-control/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/chris-lep/led-control/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/chris-lep/led-control/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/chris-lep/led-control/releases/tag/v0.1.0
